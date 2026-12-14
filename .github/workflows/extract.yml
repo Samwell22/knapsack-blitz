@@ -1,0 +1,39 @@
+name: Extract uploaded archive
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and commit extracted contents
+        run: |
+          set -e
+          shopt -s dotglob nullglob
+          rm -rf _extract
+          mkdir _extract
+          for z in ./*.zip; do unzip -o "$z" -d _extract; done
+          rm -rf _extract/__MACOSX
+          find _extract -name .DS_Store -delete
+          entries=(_extract/*)
+          if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+            top="${entries[0]}"
+            for f in "$top"/*; do mv "$f" .; done
+          else
+            for f in _extract/*; do mv "$f" .; done
+          fi
+          rm -rf _extract __MACOSX
+          rm -f ./*.zip
+          rm -f .github/workflows/extract.yml
+          find . -not -path "./.git/*" -name .DS_Store -delete
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Extract uploaded archive contents"
+            git push
+          fi
